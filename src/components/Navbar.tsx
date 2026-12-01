@@ -163,11 +163,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/ai-concierge')}
-              title="AI Show Guide"
+              title="Chat with MR. Jag"
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#151218] border border-white/15 hover:border-[#FF1822] text-[12px] font-semibold text-white/90 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#FF3B42]" />
-              <span className="hidden xl:inline">AI Guide</span>
+              <span className="hidden xl:inline">MR. Jag</span>
             </button>
           )}
 
@@ -457,7 +457,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className="px-3 py-2.5 rounded-xl bg-[#1a1014] border border-[#FF1822]/40 text-xs text-[#FF8A8F] font-semibold text-left min-h-[44px] flex items-center gap-1.5"
               >
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>AI Show Guide</span>
+                <span>Chat with MR. Jag</span>
               </button>
               <button
                 type="button"

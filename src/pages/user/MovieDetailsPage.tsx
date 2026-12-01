@@ -11,9 +11,7 @@ import {
   Play,
   Sparkles,
   Star,
-  Ticket,
   Users,
-  X,
 } from 'lucide-react';
 import { api } from '../../utils/api';
 import type {
@@ -94,11 +92,12 @@ export const MovieDetailsPage: React.FC<MovieDetailsPageProps> = ({
   );
   const [timeSlot, setTimeSlot] = useState<'All' | 'Morning' | 'Afternoon' | 'Evening' | 'Night'>('All');
   const [formatFilter, setFormatFilter] = useState<string>('All');
-  const [trailerOpen, setTrailerOpen] = useState(false);
-  const [trailerEmbedFailed, setTrailerEmbedFailed] = useState(false);
   const trailerVideoId = getYouTubeVideoId(
     movie.youtubeVideoId || movie.trailerUrl || ''
   );
+  const trailerUrl = trailerVideoId
+    ? `https://www.youtube.com/watch?v=${trailerVideoId}`
+    : `https://www.youtube.com/results?search_query=${encodeURIComponent(`${movie.title} official trailer`)}`;
 
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [reviewRating, setReviewRating] = useState(5);
@@ -258,14 +257,11 @@ export const MovieDetailsPage: React.FC<MovieDetailsPageProps> = ({
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={() => {
-                  setTrailerEmbedFailed(false);
-                  setTrailerOpen(true);
-                }}
+                onClick={() => window.open(trailerUrl, '_blank', 'noopener,noreferrer')}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-[#D90913] to-[#FF1F28] text-white text-xs font-bold shadow-[0_4px_16px_rgba(229,9,20,0.4)] hover:brightness-110 cursor-pointer min-h-[44px]"
               >
                 <Play className="w-4 h-4 fill-white" />
-                <span>Watch Trailer</span>
+                <span>Watch on YouTube</span>
               </button>
 
               <button
@@ -593,82 +589,6 @@ export const MovieDetailsPage: React.FC<MovieDetailsPageProps> = ({
         </section>
       )}
 
-      {/* Trailer Modal */}
-      {trailerOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${movie.title} Trailer`}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm"
-        >
-          <div className="relative w-full max-w-3xl rounded-2xl bg-[#0e0e12] border border-white/20 overflow-hidden shadow-2xl">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-              <p className="text-sm font-bold text-white flex items-center gap-2">
-                <Ticket className="w-4 h-4 text-[#FF252E]" />
-                <span>{movie.title} — Official Trailer</span>
-              </p>
-              <button
-                type="button"
-                onClick={() => setTrailerOpen(false)}
-                aria-label="Close trailer"
-                className="p-2 rounded-full bg-white/10 text-white hover:bg-[#E50914] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="aspect-video bg-black flex items-center justify-center relative">
-              {trailerVideoId && !trailerEmbedFailed ? (
-                <iframe
-                  title={`${movie.title} Trailer`}
-                  src={`https://www.youtube.com/embed/${trailerVideoId}?rel=0&playsinline=1`}
-                  className="w-full h-full"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  onError={() => setTrailerEmbedFailed(true)}
-                  allowFullScreen
-                />
-              ) : (
-                <div className="px-6 text-center space-y-4">
-                  <p className="text-sm font-bold text-white">
-                    {trailerEmbedFailed ? 'Trailer could not be played here.' : 'Trailer unavailable'}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => window.open(
-                      trailerVideoId
-                        ? `https://www.youtube.com/watch?v=${trailerVideoId}`
-                        : `https://www.youtube.com/results?search_query=${encodeURIComponent(`${movie.title} official trailer`)}`,
-                      '_blank',
-                      'noopener,noreferrer'
-                    )}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-white/15 bg-white/10 text-xs font-bold text-white hover:border-[#FF252E] cursor-pointer min-h-[44px]"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                    {trailerVideoId ? 'Play directly on YouTube' : 'Find official trailer on YouTube'}
-                  </button>
-                </div>
-              )}
-            </div>
-            {trailerVideoId && !trailerEmbedFailed && (
-              <div className="px-4 py-3 border-t border-white/10 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => window.open(`https://www.youtube.com/watch?v=${trailerVideoId}`, '_blank', 'noopener,noreferrer')}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold text-white/80 hover:text-white cursor-pointer min-h-[44px]"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                  Watch on YouTube
-                </button>
-              </div>
-            )}
-            {trailerVideoId && !trailerEmbedFailed && (
-              <p className="px-4 pb-3 text-center text-[11px] text-white/45">
-                If playback is blocked, use “Watch on YouTube” to open the video directly.
-              </p>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 };

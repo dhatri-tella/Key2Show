@@ -230,7 +230,7 @@ export function seedDatabaseIfEmpty(): void {
       subtitle: '',
       poster: '/assets/images/movie-fighter.jpg',
       banner: '/assets/images/hero-cast.jpg',
-      trailer_url: 'https://www.youtube.com/embed/6amIq_jxQA4',
+      trailer_url: 'https://www.youtube.com/embed/6amIq_mP4xM',
       genre: ['Action', 'Adventure'],
       language: 'Hindi',
       duration: '2h 46m',

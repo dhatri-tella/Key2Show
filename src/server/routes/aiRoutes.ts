@@ -141,7 +141,16 @@ aiRoutes.post('/chat', optionalFirebaseAuth, async (req: FirebaseAuthRequest, re
         ? `Current date and time: ${today}. Use Google Maps grounding for current venue and nearby-place information.`
         : `Current date and time: ${today}. Use Google Search for current or changing facts such as latest news, release information, reviews, event details, schedules, availability, and prices. Prefer recent sources, distinguish confirmed facts from reports, and include source links via grounding. Use the Key2Show catalog snapshot for the app's own current listings and inventory; do not invent showtimes or seat availability. Clearly state when the app has no matching listing.`;
     const appDataContext = `Key2Show live catalog snapshot for ${activeCity} (JSON; generated at ${today}): ${catalogSnapshot}`;
-    const systemInstruction = [preset.systemInstruction, cityContext, extraContext, appDataContext, liveDataInstruction]
+    const personaInstruction =
+      'Your name is MR. Jag. Introduce yourself as MR. Jag when appropriate and answer naturally as Key2Show’s friendly movie and events assistant.';
+    const systemInstruction = [
+      personaInstruction,
+      preset.systemInstruction,
+      cityContext,
+      extraContext,
+      appDataContext,
+      liveDataInstruction,
+    ]
       .filter(Boolean)
       .join('\n');
 

@@ -61,7 +61,7 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
   const [turns, setTurns] = useState<ChatTurn[]>([
     {
       role: 'model',
-      text: `Hi! I'm your Key2Show AI Cinema & Events Concierge for ${selectedCity}. I use live Google Search for current updates and include source links. Ask about movies, events, family seating, food, or nearby transit via Google Maps.`,
+      text: `Hi! I'm MR. Jag, your Key2Show movie and events assistant for ${selectedCity}. I use live Google Search for current updates and include source links. Ask me about movies, events, family seating, food, or nearby transit via Google Maps.`,
     },
   ]);
   const [loading, setLoading] = useState(false);
@@ -183,10 +183,10 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-[#FF3B43] flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Key2Show AI Concierge</span>
+            <span>MR. Jag · Key2Show AI</span>
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-0.5">
-            Smart Movie, Event & Theatre Assistant
+            Meet MR. Jag
           </h1>
         </div>
         <button

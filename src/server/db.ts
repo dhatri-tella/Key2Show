@@ -419,6 +419,16 @@ export function initializeSchema(): void {
   for (const [col, sql] of movieMigrations) {
     if (!hasColumn('movies', col)) db.exec(sql);
   }
+  db.prepare(`
+    UPDATE movies
+    SET trailer_url = ?, updated_at = ?
+    WHERE id = ? AND trailer_url = ?
+  `).run(
+    'https://www.youtube.com/embed/6amIq_mP4xM',
+    new Date().toISOString(),
+    'fighter',
+    'https://www.youtube.com/embed/6amIq_jxQA4'
+  );
 
   const bookingMigrations: [string, string][] = [
     ['payment_status', "ALTER TABLE bookings ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'PAID'"],
