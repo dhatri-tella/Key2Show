@@ -9,6 +9,7 @@ import {
   MapPin,
   MessageSquare,
   Play,
+  Search,
   Sparkles,
   Star,
   Users,
@@ -98,6 +99,7 @@ export const MovieDetailsPage: React.FC<MovieDetailsPageProps> = ({
   const trailerUrl = trailerVideoId
     ? `https://www.youtube.com/watch?v=${trailerVideoId}`
     : `https://www.youtube.com/results?search_query=${encodeURIComponent(`${movie.title} official trailer`)}`;
+  const trailerSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${movie.title} official trailer`)}`;
 
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [reviewRating, setReviewRating] = useState(5);
@@ -261,8 +263,18 @@ export const MovieDetailsPage: React.FC<MovieDetailsPageProps> = ({
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-[#D90913] to-[#FF1F28] text-white text-xs font-bold shadow-[0_4px_16px_rgba(229,9,20,0.4)] hover:brightness-110 cursor-pointer min-h-[44px]"
               >
                 <Play className="w-4 h-4 fill-white" />
-                <span>Watch on YouTube</span>
+                <span>{trailerVideoId ? 'Watch on YouTube' : 'Find on YouTube'}</span>
               </button>
+              {trailerVideoId && (
+                <button
+                  type="button"
+                  onClick={() => window.open(trailerSearchUrl, '_blank', 'noopener,noreferrer')}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-white/15 bg-[#141419] text-white/85 text-xs font-bold hover:border-white/40 cursor-pointer min-h-[44px]"
+                >
+                  <Search className="w-4 h-4" />
+                  <span>Can't play? Find another upload</span>
+                </button>
+              )}
 
               <button
                 type="button"

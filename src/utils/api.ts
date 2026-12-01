@@ -567,6 +567,7 @@ export const api = {
       webSources: { title: string; uri: string }[];
       mapsSources: { title: string; uri: string; placeId?: string; snippet?: string }[];
       sessionId: number | null;
+      fallbackNotice?: string;
     };
   },
 

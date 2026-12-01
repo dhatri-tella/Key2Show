@@ -20,6 +20,7 @@ interface ChatTurn {
   model?: string;
   webSources?: { title: string; uri: string }[];
   mapsSources?: { title: string; uri: string; snippet?: string }[];
+  fallbackNotice?: string;
 }
 
 interface AiConciergeViewProps {
@@ -31,15 +32,15 @@ interface AiConciergeViewProps {
 const MODES = [
   { id: 'fast', label: 'Fast Q&A · 3.5 Flash Lite', icon: Zap },
   { id: 'general', label: 'Concierge · 4 Hydrogen', icon: Sparkles },
-  { id: 'high', label: 'Smart Planner · High', icon: Brain },
-  { id: 'deep', label: 'Deep Reasoner · XHigh', icon: Brain },
+  { id: 'planner', label: 'Smart Planner · High', icon: Brain },
+  { id: 'reasoner', label: 'Deep Reasoner · XHigh', icon: Brain },
   { id: 'search', label: 'Web Buzz · Search', icon: Globe },
   { id: 'maps', label: 'Venues · Maps Grounding', icon: MapPin },
 ] as const;
 
 const ROLE_PRESETS = [
-  { id: 'movie-concierge', label: 'Movie Concierge' },
-  { id: 'group-planner', label: 'Family & Group Planner' },
+  { id: 'concierge', label: 'Movie Concierge' },
+  { id: 'planner', label: 'Family & Group Planner' },
   { id: 'food-offers', label: 'Food & Offers Guide' },
 ] as const;
 
@@ -55,13 +56,13 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
   firebaseIdToken,
   onBackHome,
 }) => {
-  const [mode, setMode] = useState<string>('search');
-  const [rolePreset, setRolePreset] = useState<string>('movie-concierge');
+  const [mode, setMode] = useState<string>('fast');
+  const [rolePreset, setRolePreset] = useState<string>('concierge');
   const [input, setInput] = useState('');
   const [turns, setTurns] = useState<ChatTurn[]>([
     {
       role: 'model',
-      text: `Hi! I'm MR. Jag, your Key2Show movie and events assistant for ${selectedCity}. I use live Google Search for current updates and include source links. Ask me about movies, events, family seating, food, or nearby transit via Google Maps.`,
+      text: `Hi! I'm Mr.Jag, your Key2Show movie and events assistant for ${selectedCity}. I can help with current Key2Show listings and recommendations. Choose Web Buzz for live Google Search or Venues for Google Maps.`,
     },
   ]);
   const [loading, setLoading] = useState(false);
@@ -127,6 +128,7 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
           model: res.model,
           webSources: res.webSources,
           mapsSources: res.mapsSources,
+          fallbackNotice: res.fallbackNotice,
         },
       ]);
       if (res.sessionId) {
@@ -150,7 +152,7 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
     try {
       const res = await api.cloudGetChatSession(firebaseIdToken, id);
       setSessionId(res.session.id);
-      setMode(res.session.mode || 'search');
+      setMode(res.session.mode || 'fast');
       setTurns(
         res.session.messages.map((m) => {
           let webSources: { title: string; uri: string }[] = [];
@@ -183,10 +185,10 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-[#FF3B43] flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>MR. Jag · Key2Show AI</span>
+            <span>Mr.Jag · Key2Show AI</span>
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-0.5">
-            Meet MR. Jag
+            Meet Mr.Jag
           </h1>
         </div>
         <button
@@ -206,7 +208,11 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
               <p className="text-[11px] font-bold uppercase tracking-wider text-white/55">AI Mode</p>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                {mode === 'maps' ? 'Live Google Maps' : 'Live Google Search'}
+                {mode === 'maps'
+                  ? 'Live Google Maps'
+                  : mode === 'search'
+                    ? 'Live Google Search'
+                    : 'AI + Key2Show Catalog'}
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5">
@@ -351,6 +357,12 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
                     </div>
                   )}
 
+                  {t.fallbackNotice && (
+                    <p className="mt-3 border-t border-amber-300/20 pt-2 text-[11px] text-amber-200/90">
+                      {t.fallbackNotice}
+                    </p>
+                  )}
+
                   {t.mapsSources && t.mapsSources.length > 0 && (
                     <div className="mt-3 pt-2 border-t border-white/10 flex flex-wrap gap-1.5">
                       {t.mapsSources.map((m, mi) => (
@@ -375,7 +387,9 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
               <div className="text-xs text-white/60 animate-pulse px-2">
                 {mode === 'maps'
                   ? 'Checking live Google Maps information...'
-                  : 'Searching Google for current information...'}
+                  : mode === 'search'
+                    ? 'Searching Google for current information...'
+                    : 'Mr.Jag is checking Key2Show listings...'}
               </div>
             )}
           </div>

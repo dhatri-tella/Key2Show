@@ -4,16 +4,19 @@ import { optionalFirebaseAuth, type FirebaseAuthRequest } from '../../middleware
 import { appendChatTurn } from '../../db/users.ts';
 import { db } from '../db.ts';
 import {
+  buildCatalogFallbackAnswer,
+  isGeminiQuotaError,
   extractMapsSources,
   extractWebSources,
   isTransientGeminiAvailabilityError,
   resolveAiMode,
   resolveRolePreset,
+  type AiCatalogSnapshot,
 } from '../../utils/aiHelpers.ts';
 
 export const aiRoutes = Router();
 
-function getCatalogSnapshot(city: string): string {
+function getCatalogSnapshot(city: string): AiCatalogSnapshot & { snapshotCreatedAt: string } {
   const movies = db
     .prepare(`
       SELECT title, genre_json, language, release_year, rating, base_price, source_mode, last_synced_at
@@ -41,6 +44,24 @@ function getCatalogSnapshot(city: string): string {
       LIMIT 8
     `)
     .all(city) as Record<string, unknown>[];
+  const foodItems = db
+    .prepare(`
+      SELECT name, category, description, price, is_combo, is_veg
+      FROM food_items
+      WHERE available = 1
+      ORDER BY is_combo DESC, name
+      LIMIT 10
+    `)
+    .all() as Record<string, unknown>[];
+  const offers = db
+    .prepare(`
+      SELECT title, code, description, valid_till
+      FROM offers
+      WHERE active = 1 AND valid_till >= date('now')
+      ORDER BY valid_till
+      LIMIT 10
+    `)
+    .all() as Record<string, unknown>[];
   const shows = db
     .prepare(`
       SELECT m.title AS movie, t.name AS theatre, t.city, s.show_date, s.show_time, s.format,
@@ -56,13 +77,15 @@ function getCatalogSnapshot(city: string): string {
     `)
     .all(city) as Record<string, unknown>[];
 
-  return JSON.stringify({
+  return {
     snapshotCreatedAt: new Date().toISOString(),
     movies,
     theatres,
     events,
     upcomingShows: shows,
-  });
+    foodItems,
+    offers,
+  };
 }
 
 function formatGeminiError(err: unknown): { status: number; message: string } {
@@ -139,10 +162,12 @@ aiRoutes.post('/chat', optionalFirebaseAuth, async (req: FirebaseAuthRequest, re
     const liveDataInstruction =
       modeDef.tool === 'googleMaps'
         ? `Current date and time: ${today}. Use Google Maps grounding for current venue and nearby-place information.`
-        : `Current date and time: ${today}. Use Google Search for current or changing facts such as latest news, release information, reviews, event details, schedules, availability, and prices. Prefer recent sources, distinguish confirmed facts from reports, and include source links via grounding. Use the Key2Show catalog snapshot for the app's own current listings and inventory; do not invent showtimes or seat availability. Clearly state when the app has no matching listing.`;
-    const appDataContext = `Key2Show live catalog snapshot for ${activeCity} (JSON; generated at ${today}): ${catalogSnapshot}`;
+        : modeDef.tool === 'googleSearch'
+          ? `Current date and time: ${today}. Use Google Search for current or changing facts such as latest news, release information, reviews, event details, schedules, availability, and prices. Prefer recent sources, distinguish confirmed facts from reports, and include source links via grounding. Use the Key2Show catalog snapshot for the app's own current listings and inventory; do not invent showtimes or seat availability. Clearly state when the app has no matching listing.`
+          : `Current date and time: ${today}. Answer from the Key2Show catalog snapshot for app listings and inventory. Do not invent showtimes or seat availability. For facts outside the catalog that need live web or map data, clearly say live lookup is not enabled for this mode.`;
+    const appDataContext = `Key2Show live catalog snapshot for ${activeCity} (JSON; generated at ${today}): ${JSON.stringify(catalogSnapshot)}`;
     const personaInstruction =
-      'Your name is MR. Jag. Introduce yourself as MR. Jag when appropriate and answer naturally as Key2Show’s friendly movie and events assistant.';
+      'Your name is Mr.Jag. Introduce yourself as Mr.Jag when appropriate and answer naturally as Key2Show’s friendly movie and events assistant.';
     const systemInstruction = [
       personaInstruction,
       preset.systemInstruction,
@@ -163,7 +188,7 @@ aiRoutes.post('/chat', optionalFirebaseAuth, async (req: FirebaseAuthRequest, re
       config.thinkingConfig = { thinkingLevel };
     }
 
-    // Keep Maps and Search separate; every non-Maps chat gets live web grounding.
+    // Only the explicit Search and Maps modes consume grounding tools.
     if (modeDef.tool === 'googleSearch') {
       config.tools = [{ googleSearch: {} }];
     } else if (modeDef.tool === 'googleMaps') {
@@ -182,12 +207,10 @@ aiRoutes.post('/chat', optionalFirebaseAuth, async (req: FirebaseAuthRequest, re
           },
         };
       }
-    } else {
-      config.tools = [{ googleSearch: {} }];
     }
 
-    let responseModel = modeDef.model;
-    const response = await (async () => {
+    let responseModel: string = modeDef.model;
+    const responseResult = await (async () => {
       const chat = ai.chats.create({
         model: modeDef.model,
         history: formattedHistory,
@@ -195,28 +218,74 @@ aiRoutes.post('/chat', optionalFirebaseAuth, async (req: FirebaseAuthRequest, re
       });
 
       try {
-        return await chat.sendMessage({ message: cleanMessage });
+        return {
+          response: await chat.sendMessage({ message: cleanMessage }),
+          fallbackNotice: undefined,
+          usedCatalogFallback: false,
+        };
       } catch (err) {
-        if (modeDef.tool || modeDef.model !== 'gemini-4-hydrogen' || !isTransientGeminiAvailabilityError(err)) {
+        if (!isGeminiQuotaError(err) && !isTransientGeminiAvailabilityError(err)) {
           throw err;
         }
 
-        responseModel = resolveAiMode('fast').model;
-        const fallbackConfig = { ...config };
-        delete fallbackConfig.thinkingConfig;
-        const fallbackChat = ai.chats.create({
-          model: responseModel,
-          history: formattedHistory,
-          config: fallbackConfig,
-        });
-        return fallbackChat.sendMessage({ message: cleanMessage });
+        const fallbackModel = resolveAiMode('fast').model;
+        const canRetryWithoutGrounding =
+          Boolean(modeDef.tool) || modeDef.model !== fallbackModel;
+        if (canRetryWithoutGrounding) {
+          const fallbackConfig: Record<string, unknown> = {
+            ...config,
+            systemInstruction: [
+              personaInstruction,
+              preset.systemInstruction,
+              cityContext,
+              extraContext,
+              appDataContext,
+              `Current date and time: ${today}. Live web/maps grounding is unavailable. Do not imply you searched live sources; answer from the supplied Key2Show catalog and be clear about limits.`,
+            ]
+              .filter(Boolean)
+              .join('\n'),
+          };
+          delete fallbackConfig.tools;
+          delete fallbackConfig.toolConfig;
+          delete fallbackConfig.thinkingConfig;
+          try {
+            const fallbackChat = ai.chats.create({
+              model: fallbackModel,
+              history: formattedHistory,
+              config: fallbackConfig,
+            });
+            const fallbackResponse = await fallbackChat.sendMessage({ message: cleanMessage });
+            responseModel = fallbackModel;
+            return {
+              response: fallbackResponse,
+              fallbackNotice: 'Live search/maps grounding is unavailable. This reply was generated without live sources.',
+              usedCatalogFallback: false,
+            };
+          } catch (fallbackError) {
+            if (
+              !isGeminiQuotaError(fallbackError) &&
+              !isTransientGeminiAvailabilityError(fallbackError)
+            ) {
+              throw fallbackError;
+            }
+          }
+        }
+
+        responseModel = 'key2show-catalog-fallback';
+        return {
+          response: null,
+          fallbackNotice: 'Live AI is temporarily unavailable; this reply uses current Key2Show catalog data.',
+          usedCatalogFallback: true,
+        };
       }
     })();
-    const text = response.text?.trim();
+    const text = responseResult.usedCatalogFallback
+      ? buildCatalogFallbackAnswer(cleanMessage, activeCity, catalogSnapshot)
+      : responseResult.response?.text?.trim();
     if (!text) {
       throw new Error('The AI service returned an empty answer. Please retry your question.');
     }
-    const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks;
+    const chunks = responseResult.response?.candidates?.[0]?.groundingMetadata?.groundingChunks;
     const webSources = modeDef.tool !== 'googleMaps' ? extractWebSources(chunks) : [];
     const mapsSources = modeDef.tool === 'googleMaps' ? extractMapsSources(chunks) : [];
 
@@ -248,6 +317,7 @@ aiRoutes.post('/chat', optionalFirebaseAuth, async (req: FirebaseAuthRequest, re
       webSources,
       mapsSources,
       sessionId: savedSessionId,
+      fallbackNotice: responseResult.fallbackNotice,
     });
   } catch (err) {
     const formatted = formatGeminiError(err);
