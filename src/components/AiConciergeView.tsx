@@ -51,6 +51,28 @@ const QUICK_PROMPTS = [
   'Top dinner & metro spots near AMB Cinemas Gachibowli',
 ];
 
+const MrJagAvatar: React.FC<{ thinking?: boolean }> = ({ thinking = false }) => (
+  <div
+    role="img"
+    aria-label="Mr.Jag assistant"
+    title="Mr.Jag"
+    className={`relative h-8 w-8 sm:h-9 sm:w-9 shrink-0 rounded-full bg-[#19121c] p-0.5 ring-1 ring-[#FF3B43]/60 ${
+      thinking ? 'motion-safe:animate-pulse ring-2 ring-[#FF3B43]/80' : ''
+    }`}
+  >
+    <svg viewBox="0 0 40 40" className="h-full w-full" aria-hidden="true">
+      <circle cx="20" cy="20" r="18" fill="#211720" />
+      <path d="M10 13 13 7l4 4 3-6 4 6 4-3 2 7" fill="#F5B942" />
+      <rect x="9" y="12" width="22" height="22" rx="10" fill="#F6D6A0" />
+      <path d="M12 17a4 4 0 0 1 8 0m0 0a4 4 0 0 1 8 0" fill="none" stroke="#311A27" strokeWidth="1.6" />
+      <circle cx="16" cy="18" r="1.5" fill="#241522" />
+      <circle cx="24" cy="18" r="1.5" fill="#241522" />
+      <path d="M17 25q3 3 6 0" fill="none" stroke="#C83D47" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="m30 28 1.2 2.2 2.3.3-1.7 1.6.4 2.3-2.2-1.1-2.1 1.1.4-2.3-1.7-1.6 2.3-.3z" fill="#F5B942" />
+    </svg>
+  </div>
+);
+
 export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
   selectedCity,
   firebaseIdToken,
@@ -330,6 +352,7 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
                 key={idx}
                 className={`flex ${t.role === 'user' ? 'justify-end' : 'justify-start'}`}
               >
+                {t.role === 'model' && <MrJagAvatar />}
                 <div
                   className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                     t.role === 'user'
@@ -384,12 +407,30 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
               </div>
             ))}
             {loading && (
-              <div className="text-xs text-white/60 animate-pulse px-2">
-                {mode === 'maps'
-                  ? 'Checking live Google Maps information...'
-                  : mode === 'search'
-                    ? 'Searching Google for current information...'
-                    : 'Mr.Jag is checking Key2Show listings...'}
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-center gap-2 px-1 text-xs text-white/70"
+              >
+                <MrJagAvatar thinking />
+                <div className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-[#171720] px-3 py-2">
+                  <span>
+                    {mode === 'maps'
+                      ? 'Mr.Jag is checking Maps'
+                      : mode === 'search'
+                        ? 'Mr.Jag is searching the web'
+                        : 'Mr.Jag is thinking'}
+                  </span>
+                  <span className="inline-flex items-center gap-1" aria-hidden="true">
+                    {[0, 1, 2].map((dot) => (
+                      <span
+                        key={dot}
+                        className="h-1.5 w-1.5 rounded-full bg-[#FF5961] motion-safe:animate-bounce"
+                        style={{ animationDelay: `${dot * 140}ms` }}
+                      />
+                    ))}
+                  </span>
+                </div>
               </div>
             )}
           </div>
