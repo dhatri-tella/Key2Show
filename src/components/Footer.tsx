@@ -18,7 +18,7 @@ const FOOTER_LINKS: { id: FooterTopic; label: string }[] = [
 
 export const Footer: React.FC<FooterProps> = ({ onOpenTopic, onOpenAdmin, onNavigate }) => {
   return (
-    <footer className="bg-[#030304]/95 border-t border-white/10 py-8 pb-20 md:pb-8 text-[12px] text-white/65">
+    <footer className="cinematic-divider bg-[#030304]/95 py-8 pb-20 md:pb-8 text-[12px] text-white/65">
       <div className="max-w-[1460px] mx-auto px-4 lg:px-8">
         <div className="grid grid-cols-2 gap-7 sm:grid-cols-4 lg:grid-cols-5">
           <div className="col-span-2 sm:col-span-1">
@@ -61,7 +61,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenTopic, onOpenAdmin, onNavi
             </div>
           </FooterColumn>
         </div>
-        <div className="mt-8 border-t border-white/10 pt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="cinematic-divider mt-8 pt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           {onOpenAdmin && (
             <button type="button" onClick={onOpenAdmin} className="hover:text-[#FF3B42] transition-colors cursor-pointer">
               Admin Portal

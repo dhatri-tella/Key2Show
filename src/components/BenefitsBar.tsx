@@ -18,7 +18,7 @@ export const BenefitsBar: React.FC<BenefitsBarProps> = ({ onLogoClick, onOpenInf
   return (
     <section
       aria-label="Key2Show Guarantees"
-      className="bg-[#070709] border-t border-white/12 py-3.5"
+      className="cinematic-divider bg-[#070709] py-3.5"
     >
       <div className="max-w-[1460px] mx-auto px-4 lg:px-8 flex flex-col lg:flex-row items-center justify-between gap-4">
         {/* Left: Compact Logo */}
