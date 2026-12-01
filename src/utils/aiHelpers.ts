@@ -29,15 +29,6 @@ export interface MapsGroundingSource {
   reviewSnippets: string[];
 }
 
-export interface AiCatalogSnapshot {
-  movies: Record<string, unknown>[];
-  theatres: Record<string, unknown>[];
-  events: Record<string, unknown>[];
-  upcomingShows: Record<string, unknown>[];
-  foodItems: Record<string, unknown>[];
-  offers: Record<string, unknown>[];
-}
-
 export function isTransientGeminiAvailabilityError(error: unknown): boolean {
   const message =
     error instanceof Error
@@ -48,121 +39,13 @@ export function isTransientGeminiAvailabilityError(error: unknown): boolean {
   return /\b503\b|\bUNAVAILABLE\b|high demand|temporarily unavailable|overloaded/i.test(message);
 }
 
-export function isGeminiQuotaError(error: unknown): boolean {
-  const message =
-    error instanceof Error
-      ? error.message
-      : typeof error === 'string'
-        ? error
-        : JSON.stringify(error);
-  return /\b429\b|RESOURCE_EXHAUSTED|quota (?:has been )?(?:reached|exceeded)|rate.?limit|too many requests/i.test(
-    message
-  );
-}
-
-function formatCatalogList(value: unknown): string {
-  if (typeof value !== 'string' || !value) return '';
-  const parsed: unknown = JSON.parse(value);
-  return Array.isArray(parsed) ? parsed.join(', ') : '';
-}
-
-function formatCatalogValue(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number') return String(value);
-  return '';
-}
-
-export function buildCatalogFallbackAnswer(
-  message: string,
-  city: string,
-  snapshot: AiCatalogSnapshot
-): string {
-  const query = message.toLowerCase();
-  const wantsEvents = /\b(events?|concerts?|festivals?|comedy|live shows?)\b/.test(query);
-  const wantsVenues = /\b(theatres?|theaters?|venues?|cinemas?|imax|dolby|nearby|near me)\b/.test(query);
-  const wantsShows = /\b(tonight|today|showtimes?|show times?|schedules?|timings?|available seats)\b/.test(query);
-  const wantsFood = /\b(food|snacks?|combos?|beverages?|drinks?)\b/.test(query);
-  const wantsOffers = /\b(offers?|coupons?|discounts?|deals?|promos?)\b/.test(query);
-  const wantsMovies =
-    /\b(movie|movies|film|films|recommend|watch|best|rating)\b/.test(query) ||
-    (!wantsEvents && !wantsVenues);
-  const sections: string[] = [];
-
-  if (wantsMovies && snapshot.movies.length > 0) {
-    const movies = [...snapshot.movies]
-      .sort((a, b) => Number(b.rating ?? 0) - Number(a.rating ?? 0))
-      .slice(0, 5)
-      .map((movie) => {
-        const details = [
-          formatCatalogList(movie.genre_json),
-          formatCatalogValue(movie.language),
-          movie.rating ? `Rating ${formatCatalogValue(movie.rating)}/10` : '',
-          movie.base_price ? `from ₹${formatCatalogValue(movie.base_price)}` : '',
-        ].filter(Boolean);
-        return `• ${formatCatalogValue(movie.title)}${details.length ? ` — ${details.join(' · ')}` : ''}`;
-      });
-    sections.push(`Movies currently listed:\n${movies.join('\n')}`);
-  }
-
-  if (wantsShows && snapshot.upcomingShows.length > 0) {
-    const shows = snapshot.upcomingShows.slice(0, 5).map((show) => {
-      const availableSeats = formatCatalogValue(show.available_seats);
-      return `• ${formatCatalogValue(show.movie)} at ${formatCatalogValue(show.theatre)} — ${formatCatalogValue(show.show_date)} ${formatCatalogValue(show.show_time)} (${formatCatalogValue(show.format)}; ${availableSeats || 'seat count unavailable'} seats available)`;
-    });
-    sections.push(`Upcoming Key2Show showtimes:\n${shows.join('\n')}`);
-  }
-
-  if (wantsEvents && snapshot.events.length > 0) {
-    const events = snapshot.events.slice(0, 5).map((event) => {
-      const price = event.price ? ` · from ₹${formatCatalogValue(event.price)}` : '';
-      return `• ${formatCatalogValue(event.title)} — ${formatCatalogValue(event.venue)}, ${formatCatalogValue(event.event_date)} ${formatCatalogValue(event.event_time)}${price}`;
-    });
-    sections.push(`Events currently listed:\n${events.join('\n')}`);
-  }
-
-  if (wantsVenues && snapshot.theatres.length > 0) {
-    const theatres = snapshot.theatres.slice(0, 5).map((theatre) => {
-      const rating = theatre.rating ? ` · ${formatCatalogValue(theatre.rating)}/5` : '';
-      return `• ${formatCatalogValue(theatre.name)} — ${formatCatalogValue(theatre.location)}${rating}`;
-    });
-    sections.push(`Theatres listed in ${city}:\n${theatres.join('\n')}`);
-  }
-
-  if (wantsFood && snapshot.foodItems.length > 0) {
-    const foodItems = snapshot.foodItems.slice(0, 6).map((item) => {
-      const combo = Number(item.is_combo) ? 'Combo · ' : '';
-      return `• ${combo}${formatCatalogValue(item.name)} — ₹${formatCatalogValue(item.price)}${item.description ? ` · ${formatCatalogValue(item.description)}` : ''}`;
-    });
-    sections.push(`Food and combos currently listed:\n${foodItems.join('\n')}`);
-  }
-
-  if (wantsOffers && snapshot.offers.length > 0) {
-    const offers = snapshot.offers.slice(0, 6).map((offer) => {
-      const code = offer.code ? ` · Code: ${formatCatalogValue(offer.code)}` : '';
-      const validTill = offer.valid_till ? ` · Valid till ${formatCatalogValue(offer.valid_till)}` : '';
-      return `• ${formatCatalogValue(offer.title)} — ${formatCatalogValue(offer.description)}${code}${validTill}`;
-    });
-    sections.push(`Offers currently listed:\n${offers.join('\n')}`);
-  }
-
-  if (sections.length === 0 && snapshot.movies.length > 0) {
-    const movies = snapshot.movies.slice(0, 5).map((movie) => `• ${formatCatalogValue(movie.title)}`);
-    sections.push(`Movies currently listed in Key2Show:\n${movies.join('\n')}`);
-  }
-
-  const listingText = sections.length > 0
-    ? sections.join('\n\n')
-    : `I couldn't find matching published listings for ${city} in the current Key2Show catalog.`;
-
-  return `Mr.Jag: Live AI/search is temporarily unavailable because the provider has reached a usage limit. I can still share current Key2Show listings for ${city}; this fallback cannot verify live web or map information.\n\n${listingText}`;
-}
-
 export const AI_CHAT_MODES: Record<AiChatModeId, AiModeDefinition> = {
   fast: {
     id: 'fast',
     label: 'Quick Q&A · 3.5 Flash Lite',
     shortLabel: 'Fast Q&A',
     model: 'gemini-3.5-flash-lite',
+    tool: 'googleSearch',
     description: 'Low-latency answers for timings, snacks, offers, and ticket policies.',
   },
   general: {
@@ -170,6 +53,7 @@ export const AI_CHAT_MODES: Record<AiChatModeId, AiModeDefinition> = {
     label: 'Concierge · 4 Hydrogen',
     shortLabel: 'General',
     model: 'gemini-4-hydrogen',
+    tool: 'googleSearch',
     description: 'Balanced cinema concierge for movie picks, formats, and group passes.',
   },
   planner: {
@@ -177,6 +61,7 @@ export const AI_CHAT_MODES: Record<AiChatModeId, AiModeDefinition> = {
     label: 'Itinerary Planner · 4 Hydrogen (High)',
     shortLabel: 'Planner',
     model: 'gemini-4-hydrogen',
+    tool: 'googleSearch',
     thinkingLevel: 'HIGH',
     description: 'Multi-step evening planner coordinating showtimes, dinner, and companions.',
   },
@@ -185,6 +70,7 @@ export const AI_CHAT_MODES: Record<AiChatModeId, AiModeDefinition> = {
     label: 'Deep Reasoner · 4 Hydrogen (XHigh)',
     shortLabel: 'Deep Reasoning',
     model: 'gemini-4-hydrogen',
+    tool: 'googleSearch',
     thinkingLevel: 'XHIGH',
     description: 'Maximum reasoning depth for budget splits, seating layouts, and logistics.',
   },
@@ -211,7 +97,7 @@ export const AI_ROLE_PRESETS: Record<AiRolePresetId, AiRolePreset> = {
     id: 'concierge',
     label: 'Ticket Concierge',
     systemInstruction:
-      'You are the Key2Show Cinema & Live Events Concierge. Help users pick movies, theatres, seat categories (Recliner/VIP/Prime/Standard), companion-shared passes, and F&B combos concisely in Markdown.',
+      'You are the Key2Show Cinema & Live Events Concierge. Use Google Search to recommend movies and events from current global information, even when they are not listed in Key2Show. Use the Key2Show catalog only to answer app-specific booking availability. Help with theatres, seat categories, companion passes, and F&B concisely in Markdown.',
   },
   critic: {
     id: 'critic',

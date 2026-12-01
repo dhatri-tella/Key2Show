@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildCatalogFallbackAnswer,
   extractMapsSources,
   extractWebSources,
-  isGeminiQuotaError,
   isTransientGeminiAvailabilityError,
   isMapsQuotaErrorPayload,
   resolveAiMode,
@@ -13,11 +11,13 @@ import {
 
 test('resolveAiMode selects supported models and defaults unknown modes to live search', () => {
   assert.equal(resolveAiMode('fast').model, 'gemini-3.5-flash-lite');
-  assert.equal(resolveAiMode('fast').tool, undefined);
-  assert.equal(resolveAiMode('general').tool, undefined);
+  assert.equal(resolveAiMode('fast').tool, 'googleSearch');
   assert.equal(resolveAiMode('general').model, 'gemini-4-hydrogen');
+  assert.equal(resolveAiMode('general').tool, 'googleSearch');
   assert.equal(resolveAiMode('planner').thinkingLevel, 'HIGH');
+  assert.equal(resolveAiMode('planner').tool, 'googleSearch');
   assert.equal(resolveAiMode('reasoner').thinkingLevel, 'XHIGH');
+  assert.equal(resolveAiMode('reasoner').tool, 'googleSearch');
   assert.equal(resolveAiMode('search').tool, 'googleSearch');
   assert.equal(resolveAiMode('maps').tool, 'googleMaps');
   assert.equal(resolveAiMode('unknown-mode').id, 'search');
@@ -36,50 +36,6 @@ test('isTransientGeminiAvailabilityError recognizes temporary provider outages o
   assert.equal(isTransientGeminiAvailabilityError(new Error('503 UNAVAILABLE: high demand')), true);
   assert.equal(isTransientGeminiAvailabilityError('temporarily unavailable'), true);
   assert.equal(isTransientGeminiAvailabilityError(new Error('API_KEY_INVALID')), false);
-});
-
-test('isGeminiQuotaError recognizes rate limits without classifying unrelated errors', () => {
-  assert.equal(isGeminiQuotaError(new Error('429 RESOURCE_EXHAUSTED')), true);
-  assert.equal(isGeminiQuotaError('Gemini quota reached'), true);
-  assert.equal(isGeminiQuotaError(new Error('API_KEY_INVALID')), false);
-});
-
-test('catalog fallback answers recommendations from current listings and discloses its limits', () => {
-  const answer = buildCatalogFallbackAnswer('Recommend the best movies', 'Hyderabad', {
-    movies: [
-      {
-        title: 'Movie A',
-        genre_json: '["Action","Drama"]',
-        language: 'Telugu',
-        rating: 8.5,
-        base_price: 250,
-      },
-    ],
-    theatres: [],
-    events: [],
-    upcomingShows: [],
-    foodItems: [],
-    offers: [],
-  });
-
-  assert.match(answer, /Mr\.Jag/);
-  assert.match(answer, /temporarily unavailable/);
-  assert.match(answer, /Movie A.*Action, Drama.*Rating 8\.5\/10.*₹250/);
-  assert.match(answer, /cannot verify live web or map information/);
-});
-
-test('catalog fallback answers food and offer requests only from published catalog rows', () => {
-  const answer = buildCatalogFallbackAnswer('Show me snacks and offers', 'Hyderabad', {
-    movies: [],
-    theatres: [],
-    events: [],
-    upcomingShows: [],
-    foodItems: [{ name: 'Popcorn Combo', price: 350, is_combo: 1 }],
-    offers: [{ title: 'Weekend Deal', description: 'Save on tickets', code: 'WEEKEND' }],
-  });
-
-  assert.match(answer, /Popcorn Combo — ₹350/);
-  assert.match(answer, /Weekend Deal — Save on tickets · Code: WEEKEND/);
 });
 
 test('extractWebSources deduplicates URIs and preserves titles', () => {

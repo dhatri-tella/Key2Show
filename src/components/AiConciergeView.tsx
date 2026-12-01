@@ -78,13 +78,13 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
   firebaseIdToken,
   onBackHome,
 }) => {
-  const [mode, setMode] = useState<string>('fast');
+  const [mode, setMode] = useState<string>('search');
   const [rolePreset, setRolePreset] = useState<string>('concierge');
   const [input, setInput] = useState('');
   const [turns, setTurns] = useState<ChatTurn[]>([
     {
       role: 'model',
-      text: `Hi! I'm Mr.Jag, your Key2Show movie and events assistant for ${selectedCity}. I can help with current Key2Show listings and recommendations. Choose Web Buzz for live Google Search or Venues for Google Maps.`,
+      text: `Hi! I'm Mr.Jag. I use Google Search for the latest movie and event information, including titles not listed on Key2Show. For ticket availability, I check Key2Show's listings separately.`,
     },
   ]);
   const [loading, setLoading] = useState(false);
@@ -230,11 +230,7 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
               <p className="text-[11px] font-bold uppercase tracking-wider text-white/55">AI Mode</p>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                {mode === 'maps'
-                  ? 'Live Google Maps'
-                  : mode === 'search'
-                    ? 'Live Google Search'
-                    : 'AI + Key2Show Catalog'}
+                {mode === 'maps' ? 'Live Google Maps' : 'Live Google Search'}
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5">
@@ -417,9 +413,7 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
                   <span>
                     {mode === 'maps'
                       ? 'Mr.Jag is checking Maps'
-                      : mode === 'search'
-                        ? 'Mr.Jag is searching the web'
-                        : 'Mr.Jag is thinking'}
+                      : 'Mr.Jag is searching Google'}
                   </span>
                   <span className="inline-flex items-center gap-1" aria-hidden="true">
                     {[0, 1, 2].map((dot) => (
