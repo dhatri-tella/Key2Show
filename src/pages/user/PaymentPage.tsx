@@ -81,6 +81,7 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
     bookingId: string;
     bookingCode: string;
   } | null>(null);
+  const [paymentStatus, setPaymentStatus] = useState<'idle' | 'opening' | 'verifying' | 'pending'>('idle');
   const [idempotencyKey] = useState(
     () => `k2s-${crypto.randomUUID()}`
   );
@@ -132,6 +133,7 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
   const verifyPayment = async (response: RazorpayPaymentResponse) => {
     if (!session) return;
     setProcessing(true);
+    setPaymentStatus('verifying');
     setErrorMessage('');
     try {
       const result = await api.verifyPaymentAndBook({
@@ -141,6 +143,12 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
         razorpaySignature: response.razorpay_signature,
       });
 
+      if (result.status === 'PENDING') {
+        setProcessing(false);
+        setPaymentStatus('pending');
+        setErrorMessage(result.reason || 'Your payment is still being processed. Please check the status again in a moment.');
+        return;
+      }
       if (!result.verified || result.status !== 'SUCCESS') {
         throw new Error(result.reason || 'Razorpay could not verify the payment.');
       }
@@ -149,9 +157,11 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
       }
 
       setConfirmedBooking({ bookingId: result.bookingId, bookingCode: result.bookingCode });
+      setPaymentStatus('idle');
     } catch (err) {
       const message = (err as Error).message || 'Payment verification failed.';
       setProcessing(false);
+      setPaymentStatus('idle');
       setErrorMessage(message);
       onPaymentFailure(message);
     }
@@ -169,6 +179,7 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
     }
 
     setProcessing(true);
+    setPaymentStatus('opening');
     setErrorMessage('');
 
     if (import.meta.env.DEV && simulateDecline) {
@@ -183,6 +194,7 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
       } catch (err) {
         const message = (err as Error).message || 'Simulated payment decline.';
         setProcessing(false);
+        setPaymentStatus('idle');
         setErrorMessage(message);
         onPaymentFailure(message);
       }
@@ -211,6 +223,7 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
         modal: {
           ondismiss: () => {
             setProcessing(false);
+                setPaymentStatus('idle');
             setErrorMessage('Payment was cancelled and no booking was confirmed.');
             onPaymentFailure('Payment cancelled. No booking was confirmed.');
           },
@@ -219,12 +232,14 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
       checkout.on('payment.failed', (response) => {
         const message = response.error?.description || 'Razorpay could not complete the payment.';
         setProcessing(false);
+        setPaymentStatus('idle');
         setErrorMessage(message);
         onPaymentFailure(message);
       });
       checkout.open();
     } catch (err) {
       setProcessing(false);
+      setPaymentStatus('idle');
       setErrorMessage((err as Error).message || 'Unable to open Razorpay checkout.');
     }
   };
@@ -339,6 +354,23 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
             </div>
           )}
 
+          {paymentStatus !== 'idle' && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-xs text-white/75"
+            >
+              <span className="h-4 w-4 rounded-full border-2 border-white/20 border-t-[#FF252E] animate-spin" />
+              <span>
+                {paymentStatus === 'opening'
+                  ? 'Opening Razorpay secure checkout...'
+                  : paymentStatus === 'verifying'
+                    ? 'Verifying payment and confirming your booking...'
+                    : 'Payment is pending. Your booking is not confirmed yet.'}
+              </span>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={handlePay}
@@ -347,7 +379,9 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
           >
             <ShieldCheck className="w-4 h-4" />
             {processing
-              ? 'Opening secure payment...'
+              ? paymentStatus === 'verifying'
+                ? 'Verifying Payment...'
+                : 'Processing Secure Payment...'
               : currentUser
                 ? `Pay ₹${session.amount} with Razorpay`
                 : 'Sign in to continue'}

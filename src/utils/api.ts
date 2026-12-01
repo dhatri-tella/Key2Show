@@ -267,7 +267,7 @@ export const api = {
   }) =>
     apiFetch<{
       verified: boolean;
-      status: 'SUCCESS' | 'FAILED';
+      status: 'SUCCESS' | 'FAILED' | 'PENDING';
       bookingId?: string;
       bookingCode?: string;
       qrToken?: string;
