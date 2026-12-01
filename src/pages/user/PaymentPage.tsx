@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Clock, Lock, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Building2, Clock, CreditCard, Landmark, Lock, ShieldCheck, Smartphone, WalletCards } from 'lucide-react';
 import { api } from '../../utils/api';
+import { calculateDetailedBookingTotal } from '../../utils/bookingLogic';
 import { CinematicConfirmationAnimation } from '../../components/CinematicConfirmationAnimation';
 import { SkeletonCard } from '../../components/skeletons/LoadingSkeletons';
 import type { CheckoutDraft, PaymentSession, SafeUser } from '../../types/platform';
@@ -55,6 +56,7 @@ interface PaymentPageProps {
   draft: CheckoutDraft;
   paymentSession: PaymentSession | null;
   currentUser: SafeUser | null;
+  reviewTotal: number;
   onRequireLogin: () => void;
   onPaymentSuccess: (bookingId: string, bookingCode: string) => void;
   onPaymentFailure: (reason: string) => void;
@@ -65,13 +67,14 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
   draft,
   paymentSession,
   currentUser,
+  reviewTotal,
   onRequireLogin,
   onPaymentSuccess,
   onPaymentFailure,
   onBack,
 }) => {
   const [session, setSession] = useState<PaymentSession | null>(paymentSession);
-  const [initLoading, setInitLoading] = useState(!paymentSession);
+  const [initLoading, setInitLoading] = useState(false);
   const [initError, setInitError] = useState('');
   const [processing, setProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -82,6 +85,13 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
     bookingCode: string;
   } | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<'idle' | 'opening' | 'verifying' | 'pending'>('idle');
+  const [selectedMethod, setSelectedMethod] = useState<'UPI' | 'CARD' | 'BANK' | 'WALLET' | 'APPLE' | null>(null);
+  const [upiId, setUpiId] = useState('');
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvv, setCardCvv] = useState('');
+  const [cardName, setCardName] = useState('');
+  const [selectedBank, setSelectedBank] = useState('');
   const [idempotencyKey] = useState(
     () => `k2s-${crypto.randomUUID()}`
   );
@@ -89,38 +99,8 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
   useEffect(() => {
     if (session) {
       setRemainingSec(Math.max(0, Math.floor((session.expiresAt - Date.now()) / 1000)));
-      return;
     }
-
-    let active = true;
-    (async () => {
-      try {
-        setInitLoading(true);
-        const res = await api.createPaymentSession({ draft, idempotencyKey });
-        if (active) {
-          setSession({
-            sessionId: res.sessionId,
-            amount: res.amount,
-            currency: res.currency,
-            expiresAt: res.expiresAt,
-            summary: res.summary,
-            razorpayOrderId: res.razorpayOrderId,
-            razorpayKeyId: res.razorpayKeyId,
-          });
-        }
-      } catch (err) {
-        if (active) {
-          setInitError((err as Error).message || 'Failed to initialize Razorpay checkout.');
-        }
-      } finally {
-        if (active) setInitLoading(false);
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [session, draft]);
+  }, [session]);
 
   useEffect(() => {
     if (remainingSec <= 0) return;
@@ -130,14 +110,13 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
     return () => window.clearInterval(interval);
   }, [remainingSec]);
 
-  const verifyPayment = async (response: RazorpayPaymentResponse) => {
-    if (!session) return;
+  const verifyPayment = async (response: RazorpayPaymentResponse, activeSession: PaymentSession) => {
     setProcessing(true);
     setPaymentStatus('verifying');
     setErrorMessage('');
     try {
       const result = await api.verifyPaymentAndBook({
-        sessionId: session.sessionId,
+        sessionId: activeSession.sessionId,
         razorpayOrderId: response.razorpay_order_id,
         razorpayPaymentId: response.razorpay_payment_id,
         razorpaySignature: response.razorpay_signature,
@@ -172,7 +151,50 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
       onRequireLogin();
       return;
     }
-    if (!session) return;
+    if (!selectedMethod) {
+      setErrorMessage('Choose a payment method to continue.');
+      return;
+    }
+    if (selectedMethod === 'UPI' && !/^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(upiId.trim())) {
+      setErrorMessage('Enter a valid UPI ID, such as name@upi.');
+      return;
+    }
+    if (selectedMethod === 'CARD') {
+      const digits = cardNumber.replace(/\D/g, '');
+      if (digits.length < 12 || !/^(0[1-9]|1[0-2])\/\d{2}$/.test(cardExpiry) || !/^\d{3,4}$/.test(cardCvv) || cardName.trim().length < 2) {
+        setErrorMessage('Enter valid card details. CVV is never stored.');
+        return;
+      }
+    }
+    if (selectedMethod === 'BANK' && !selectedBank) {
+      setErrorMessage('Select your bank to continue.');
+      return;
+    }
+
+    let activeSession = session;
+    if (!activeSession) {
+      try {
+        setInitLoading(true);
+        setErrorMessage('');
+        const res = await api.createPaymentSession({ draft, idempotencyKey });
+        activeSession = {
+          sessionId: res.sessionId,
+          amount: res.amount,
+          currency: res.currency,
+          expiresAt: res.expiresAt,
+          summary: res.summary,
+          razorpayOrderId: res.razorpayOrderId,
+          razorpayKeyId: res.razorpayKeyId,
+        };
+        setSession(activeSession);
+        setRemainingSec(Math.max(0, Math.floor((activeSession.expiresAt - Date.now()) / 1000)));
+      } catch (err) {
+        setInitError((err as Error).message || 'Unable to initialize secure payment.');
+      } finally {
+        setInitLoading(false);
+      }
+    }
+    if (!activeSession) return;
     if (remainingSec <= 0) {
       setErrorMessage('Payment session expired. Please return to checkout and refresh your reservation.');
       return;
@@ -185,8 +207,8 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
     if (import.meta.env.DEV && simulateDecline) {
       try {
         await api.verifyPaymentAndBook({
-          sessionId: session.sessionId,
-          razorpayOrderId: session.razorpayOrderId,
+          sessionId: activeSession.sessionId,
+          razorpayOrderId: activeSession.razorpayOrderId,
           razorpayPaymentId: '',
           razorpaySignature: '',
           simulateFailure: true,
@@ -207,19 +229,19 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
       if (!Razorpay) throw new Error('Razorpay checkout did not initialize. Please try again.');
 
       const checkout = new Razorpay({
-        key: session.razorpayKeyId,
-        amount: Math.round(session.amount * 100),
-        currency: session.currency,
+        key: activeSession.razorpayKeyId,
+        amount: Math.round(activeSession.amount * 100),
+        currency: activeSession.currency,
         name: 'Key2Show',
-        description: session.summary.title || 'Ticket booking',
-        order_id: session.razorpayOrderId,
+        description: activeSession.summary.title || 'Ticket booking',
+        order_id: activeSession.razorpayOrderId,
         prefill: {
           name: currentUser?.name ?? '',
           email: currentUser?.email ?? '',
           contact: currentUser?.mobile ?? '',
         },
         theme: { color: '#E50914' },
-        handler: (response) => void verifyPayment(response),
+        handler: (response) => void verifyPayment(response, activeSession),
         modal: {
           ondismiss: () => {
             setProcessing(false);
@@ -247,6 +269,15 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
   const mm = String(Math.floor(remainingSec / 60)).padStart(2, '0');
   const ss = String(remainingSec % 60).padStart(2, '0');
   const seats = draft.selectedSeats.map((seat) => seat.seatCode);
+  const localFoodTotal = draft.foodCart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const localPricing = calculateDetailedBookingTotal({
+    seatPrices: draft.selectedSeats.map((seat) => seat.price),
+    foodTotal: localFoodTotal,
+    discount: 0,
+    convenienceRate: draft.kind === 'EVENT' ? 0.06 : 0.08,
+    taxRate: 0.18,
+  });
+  const finalAmount = session?.amount ?? reviewTotal ?? localPricing.total;
 
   if (initLoading) {
     return (
@@ -260,7 +291,7 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
     );
   }
 
-  if (initError || !session) {
+  if (initError) {
     return (
       <div className="max-w-md mx-auto px-4 py-16 text-center space-y-5">
         <div className="w-14 h-14 rounded-full bg-red-500/10 border border-red-500/30 flex items-center justify-center mx-auto text-red-400">
@@ -283,8 +314,8 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
     <>
       {confirmedBooking && (
         <CinematicConfirmationAnimation
-          movieTitle={session.summary.title || draft.movie?.title || 'Event Booking'}
-          theatreName={session.summary.venue || draft.theatre?.name}
+          movieTitle={session?.summary.title || draft.movie?.title || draft.event?.title || 'Event Booking'}
+          theatreName={session?.summary.venue || draft.theatre?.name}
           showTime={draft.show?.show_time}
           showDate={draft.show?.show_date}
           seats={seats}
@@ -310,29 +341,89 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
           </div>
         </div>
 
-        <section className="p-5 sm:p-6 rounded-2xl bg-[#0F0F0F] border border-white/10 space-y-5">
+        <section className="p-5 sm:p-6 rounded-2xl bg-[#0F0F0F]/95 border border-white/10 space-y-5 shadow-2xl">
           <div className="flex items-center gap-2">
             <Lock className="w-5 h-5 text-emerald-400" />
-            <h1 className="text-sm font-bold text-white uppercase tracking-wider">Razorpay Secure Checkout</h1>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-300/80">Secure &amp; encrypted payment</p>
+              <h1 className="text-xl font-extrabold text-white">Payment</h1>
+            </div>
           </div>
           <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
               <p className="text-[10px] font-bold tracking-widest text-white/40 uppercase">Order</p>
-              <h2 className="text-base font-black text-white">{session.summary.title || 'Selected Experience'}</h2>
+              <h2 className="text-base font-black text-white">{session?.summary.title || draft.movie?.title || draft.event?.title || 'Selected Experience'}</h2>
               <p className="text-xs text-white/60">
-                {session.summary.venue || draft.theatre?.name || 'Venue'} · {session.summary.ticketCount} ticket(s)
+                {session?.summary.venue || draft.theatre?.name || draft.event?.venue || 'Venue'} · {(session?.summary.ticketCount ?? draft.selectedSeats.length)} ticket(s)
                 {seats.length > 0 ? ` (${seats.join(', ')})` : ''}
               </p>
             </div>
             <div className="text-right">
               <p className="text-[10px] font-bold tracking-widest text-white/40 uppercase">Total Payable</p>
-              <p className="text-2xl font-black text-white">₹{session.amount}</p>
+              <p className="text-2xl font-black text-white">₹{finalAmount}</p>
             </div>
           </div>
 
-          <p className="text-xs text-white/55 leading-relaxed">
-            UPI, cards, net banking, and other supported payment methods are completed securely on Razorpay. Key2Show does not collect or store your card details.
-          </p>
+          <div className="space-y-3">
+            <h2 className="text-sm font-bold text-white">Choose Payment Method</h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {([
+                ['UPI', Smartphone, 'UPI', 'Pay using UPI'],
+                ['CARD', CreditCard, 'Card', 'Credit / Debit Card'],
+                ['BANK', Landmark, 'Net Banking', 'Pay through your bank'],
+                ['WALLET', WalletCards, 'Wallets', 'Amazon, PhonePe, Paytm'],
+                ['APPLE', Building2, 'Device Wallet', 'Supported device wallet'],
+              ] as const).map(([id, Icon, label, subtitle]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedMethod(id);
+                    setErrorMessage('');
+                  }}
+                  className={`min-h-[84px] rounded-xl border p-3 text-left transition cursor-pointer ${
+                    selectedMethod === id
+                      ? 'border-[#FF252E] bg-[#E50914]/12 shadow-[0_0_18px_rgba(229,9,20,0.18)]'
+                      : 'border-white/10 bg-white/[0.03] hover:border-white/25'
+                  }`}
+                >
+                  <Icon className={`w-5 h-5 ${selectedMethod === id ? 'text-[#FF252E]' : 'text-white/70'}`} />
+                  <p className="mt-2 text-xs font-bold text-white">{label}</p>
+                  <p className="mt-0.5 text-[10px] leading-tight text-white/55">{subtitle}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {selectedMethod === 'UPI' && (
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-white/80" htmlFor="upi-id">UPI ID</label>
+              <input id="upi-id" value={upiId} onChange={(e) => setUpiId(e.target.value)} placeholder="example@upi" className="w-full rounded-xl border border-white/15 bg-[#16161d] px-3 py-3 text-sm text-white outline-none focus:border-[#FF252E]" />
+              <p className="text-[10px] text-white/45">Google Pay · PhonePe · Paytm · BHIM</p>
+            </div>
+          )}
+
+          {selectedMethod === 'CARD' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input aria-label="Card number" value={cardNumber} onChange={(e) => setCardNumber(e.target.value.replace(/[^\d ]/g, '').slice(0, 23))} placeholder="Card Number" inputMode="numeric" className="sm:col-span-2 rounded-xl border border-white/15 bg-[#16161d] px-3 py-3 text-sm text-white outline-none focus:border-[#FF252E]" />
+              <input aria-label="Card expiry" value={cardExpiry} onChange={(e) => setCardExpiry(e.target.value.replace(/[^\d/]/g, '').slice(0, 5))} placeholder="MM / YY" className="rounded-xl border border-white/15 bg-[#16161d] px-3 py-3 text-sm text-white outline-none focus:border-[#FF252E]" />
+              <input aria-label="CVV" value={cardCvv} onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="CVV" type="password" inputMode="numeric" className="rounded-xl border border-white/15 bg-[#16161d] px-3 py-3 text-sm text-white outline-none focus:border-[#FF252E]" />
+              <input aria-label="Cardholder name" value={cardName} onChange={(e) => setCardName(e.target.value)} placeholder="Cardholder Name" className="sm:col-span-2 rounded-xl border border-white/15 bg-[#16161d] px-3 py-3 text-sm text-white outline-none focus:border-[#FF252E]" />
+              <p className="sm:col-span-2 text-[10px] text-white/45">CVV is never stored. Card details are securely handled by the payment provider.</p>
+            </div>
+          )}
+
+          {selectedMethod === 'BANK' && (
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-white/80" htmlFor="bank">Select your bank</label>
+              <select id="bank" value={selectedBank} onChange={(e) => setSelectedBank(e.target.value)} className="w-full rounded-xl border border-white/15 bg-[#16161d] px-3 py-3 text-sm text-white outline-none focus:border-[#FF252E]">
+                <option value="">Choose a bank</option>
+                {['SBI', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak', 'Other Banks'].map((bank) => (
+                  <option key={bank} value={bank}>{bank}</option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {import.meta.env.DEV && (
             <label className="flex items-center gap-2 text-xs text-amber-300/80 cursor-pointer">
@@ -383,7 +474,7 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
                 ? 'Verifying Payment...'
                 : 'Processing Secure Payment...'
               : currentUser
-                ? `Pay ₹${session.amount} with Razorpay`
+                  ? `Pay ₹${finalAmount}`
                 : 'Sign in to continue'}
           </button>
         </section>

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { calculateDetailedBookingTotal } from '../../utils/bookingLogic';
-import type { CheckoutDraft, OfferItem, PaymentSession, SafeUser } from '../../types/platform';
+import type { CheckoutDraft, OfferItem, SafeUser } from '../../types/platform';
 
 interface CheckoutPageProps {
   draft: CheckoutDraft;
@@ -19,7 +19,7 @@ interface CheckoutPageProps {
   currentUser: SafeUser | null;
   onEditFood: () => void;
   onEditCompanions: () => void;
-  onProceedToPayment: (updatedDraft: CheckoutDraft, session: PaymentSession) => void;
+  onProceedToPayment: (updatedDraft: CheckoutDraft, totalPayable: number) => void;
   onBack: () => void;
   onRequireLogin: () => void;
 }
@@ -52,7 +52,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [couponDiscount, setCouponDiscount] = useState(0);
   const [couponMsg, setCouponMsg] = useState('');
 
-  const [paying, setPaying] = useState(false);
   const [error, setError] = useState('');
 
   const foodTotal = draft.foodCart.reduce((s, f) => s + f.price * f.quantity, 0);
@@ -92,7 +91,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }
   };
 
-  const handleProceedToPayment = async () => {
+  const handleProceedToPayment = () => {
     if (!currentUser) {
       onRequireLogin();
       return;
@@ -102,34 +101,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       return;
     }
 
-    setPaying(true);
     setError('');
-    try {
-      const activeCompanions = (draft.companions ?? []).filter((c) => c.mobile.trim().length >= 10);
-      const updatedDraft: CheckoutDraft = {
-        ...draft,
-        companions: activeCompanions,
-        couponCode: appliedCoupon,
-        isFamilyBooking: activeCompanions.length > 0,
-      };
-
-      const sessionRes = await api.createPaymentSession({ draft: updatedDraft });
-      const newSession: PaymentSession = {
-        sessionId: sessionRes.sessionId,
-        amount: sessionRes.amount,
-        currency: sessionRes.currency,
-        expiresAt: sessionRes.expiresAt,
-        summary: sessionRes.summary,
-        razorpayOrderId: sessionRes.razorpayOrderId,
-        razorpayKeyId: sessionRes.razorpayKeyId,
-      };
-
-      onProceedToPayment(updatedDraft, newSession);
-    } catch (err) {
-      setError((err as Error).message || 'Failed to initialize payment gateway.');
-    } finally {
-      setPaying(false);
-    }
+    const activeCompanions = (draft.companions ?? []).filter((c) => c.mobile.trim().length >= 10);
+    const updatedDraft: CheckoutDraft = {
+      ...draft,
+      companions: activeCompanions,
+      couponCode: appliedCoupon,
+      isFamilyBooking: activeCompanions.length > 0,
+    };
+    onProceedToPayment(updatedDraft, pricing.total);
   };
 
   const mm = String(Math.floor(remainingSec / 60)).padStart(2, '0');
@@ -264,14 +244,14 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             </div>
           </section>
 
-          {/* Payment Method Selection */}
+          {/* Review-only secure payment notice */}
           <section className="rounded-2xl bg-[#0e0e13] border border-white/15 p-5 space-y-4">
             <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
               <Lock className="w-5 h-5 text-[#FF252E]" />
               <span>Secure Payment</span>
             </h2>
             <p className="text-sm text-white/65 leading-relaxed">
-              You’ll complete payment in Razorpay’s secure checkout after confirming your booking. Available payment methods depend on your Razorpay account.
+              You'll complete your payment securely on the next step.
             </p>
           </section>
         </div>
@@ -353,15 +333,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
           <button
             type="button"
-            disabled={paying}
+            disabled={remainingSec <= 0}
             onClick={handleProceedToPayment}
             className="w-full py-3.5 rounded-full bg-gradient-to-r from-[#D90913] to-[#FF1F28] text-white text-sm font-bold shadow-[0_6px_22px_rgba(229,9,20,0.45)] hover:brightness-110 cursor-pointer flex items-center justify-center gap-2 min-h-[48px]"
           >
             <ShieldCheck className="w-4 h-4" />
             <span>
-              {paying
-                ? 'Connecting to Payment Gateway...'
-                : `Confirm Booking & Proceed to Payment · ₹${pricing.total}`}
+              {`Confirm Booking & Proceed to Payment · ₹${pricing.total}`}
             </span>
           </button>
         </aside>

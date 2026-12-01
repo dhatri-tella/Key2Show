@@ -204,6 +204,7 @@ export default function App() {
   const [paymentSession, setPaymentSession] = useState<PaymentSession | null>(
     () => paymentRecovery?.session ?? null
   );
+  const [paymentReviewTotal, setPaymentReviewTotal] = useState<number>(0);
   const [failureReason, setFailureReason] = useState<string>('');
   const [standaloneFoodCart, setStandaloneFoodCart] = useState<
     { foodItemId: string; name: string; price: number; quantity: number }[]
@@ -746,11 +747,14 @@ export default function App() {
             currentUser={currentUser}
             onEditFood={() => navigate('/booking/food')}
             onEditCompanions={() => navigate('/booking/companions')}
-            onProceedToPayment={(updatedDraft, session) => {
+            onProceedToPayment={(updatedDraft, totalPayable) => {
+              if (paymentSession) {
+                window.sessionStorage.removeItem(PAYMENT_SESSION_STORAGE_KEY);
+                setPaymentSession(null);
+              }
               window.sessionStorage.setItem(PAYMENT_DRAFT_STORAGE_KEY, JSON.stringify(updatedDraft));
-              window.sessionStorage.setItem(PAYMENT_SESSION_STORAGE_KEY, JSON.stringify(session));
               setCheckoutDraft(updatedDraft);
-              setPaymentSession(session);
+              setPaymentReviewTotal(totalPayable);
               navigate('/payment');
             }}
             onBack={() =>
@@ -794,6 +798,7 @@ export default function App() {
             draft={checkoutDraft}
             paymentSession={paymentSession}
             currentUser={currentUser}
+            reviewTotal={paymentReviewTotal}
             onRequireLogin={() => setAuthModalOpen(true)}
             onPaymentSuccess={async (bookingId) => {
               setLastConfirmedBookingId(bookingId);
