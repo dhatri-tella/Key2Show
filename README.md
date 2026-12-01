@@ -12,6 +12,7 @@ Key2Show is a responsive movie and event booking platform for discovering shows,
 - One QR code per booking
 - Companion/shared booking access
 - Booking cancellation, refunds, and notifications
+- AI concierge with live Google Search grounding and cited sources
 - YouTube trailer playback and fallback links
 - Resend confirmation email support
 - Admin catalog, booking, payment, and QR check-in tools

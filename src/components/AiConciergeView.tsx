@@ -29,7 +29,7 @@ interface AiConciergeViewProps {
 }
 
 const MODES = [
-  { id: 'fast', label: 'Fast Q&A · 3.1 Flash Lite', icon: Zap },
+  { id: 'fast', label: 'Fast Q&A · 3.5 Flash Lite', icon: Zap },
   { id: 'general', label: 'Concierge · 4 Hydrogen', icon: Sparkles },
   { id: 'high', label: 'Smart Planner · High', icon: Brain },
   { id: 'deep', label: 'Deep Reasoner · XHigh', icon: Brain },
@@ -55,13 +55,13 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
   firebaseIdToken,
   onBackHome,
 }) => {
-  const [mode, setMode] = useState<string>('general');
+  const [mode, setMode] = useState<string>('search');
   const [rolePreset, setRolePreset] = useState<string>('movie-concierge');
   const [input, setInput] = useState('');
   const [turns, setTurns] = useState<ChatTurn[]>([
     {
       role: 'model',
-      text: `Hi! I'm your Key2Show AI Cinema & Events Concierge for ${selectedCity}. Ask me about movie recommendations, family seating plans, food combos, live reviews via Google Search, or nearby transit via Google Maps.`,
+      text: `Hi! I'm your Key2Show AI Cinema & Events Concierge for ${selectedCity}. I use live Google Search for current updates and include source links. Ask about movies, events, family seating, food, or nearby transit via Google Maps.`,
     },
   ]);
   const [loading, setLoading] = useState(false);
@@ -150,7 +150,7 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
     try {
       const res = await api.cloudGetChatSession(firebaseIdToken, id);
       setSessionId(res.session.id);
-      setMode(res.session.mode || 'general');
+      setMode(res.session.mode || 'search');
       setTurns(
         res.session.messages.map((m) => {
           let webSources: { title: string; uri: string }[] = [];
@@ -202,7 +202,13 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
         {/* Controls + History Sidebar */}
         <aside className="lg:col-span-4 space-y-4">
           <div className="rounded-2xl bg-[#101015] border border-white/10 p-4 space-y-3">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-white/55">AI Mode</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-white/55">AI Mode</p>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                {mode === 'maps' ? 'Live Google Maps' : 'Live Google Search'}
+              </span>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5">
               {MODES.map(({ id, label, icon: Icon }) => (
                 <button
@@ -367,7 +373,9 @@ export const AiConciergeView: React.FC<AiConciergeViewProps> = ({
             ))}
             {loading && (
               <div className="text-xs text-white/60 animate-pulse px-2">
-                Thinking with Key2Show AI Concierge...
+                {mode === 'maps'
+                  ? 'Checking live Google Maps information...'
+                  : 'Searching Google for current information...'}
               </div>
             )}
           </div>

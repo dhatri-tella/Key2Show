@@ -5,6 +5,7 @@ import { appendChatTurn } from '../../db/users.ts';
 import {
   extractMapsSources,
   extractWebSources,
+  isTransientGeminiAvailabilityError,
   resolveAiMode,
   resolveRolePreset,
 } from '../../utils/aiHelpers.ts';
@@ -16,10 +17,16 @@ function formatGeminiError(err: unknown): { status: number; message: string } {
   if (raw.includes('GEMINI_API_KEY is not configured')) {
     return { status: 503, message: raw };
   }
+  if (isTransientGeminiAvailabilityError(err)) {
+    return {
+      status: 503,
+      message: 'The AI service is temporarily busy. Please try again in a moment.',
+    };
+  }
   if (raw.includes('429') || raw.includes('RESOURCE_EXHAUSTED')) {
     return {
       status: 429,
-      message: 'Gemini API rate limit reached. Please wait a moment and try again.',
+      message: 'Gemini or Google Search quota reached. Wait before retrying or check Google AI Studio rate limits and billing.',
     };
   }
   if (raw.includes('403') || raw.includes('PERMISSION_DENIED') || raw.includes('API_KEY_INVALID')) {
@@ -73,7 +80,12 @@ aiRoutes.post('/chat', optionalFirebaseAuth, async (req: FirebaseAuthRequest, re
 
     const cityContext = city ? `Active user city on Key2Show: ${String(city)}.` : '';
     const extraContext = contextSummary ? `Platform context: ${String(contextSummary)}` : '';
-    const systemInstruction = [preset.systemInstruction, cityContext, extraContext]
+    const today = new Date().toISOString();
+    const liveDataInstruction =
+      modeDef.tool === 'googleMaps'
+        ? `Current date and time: ${today}. Use Google Maps grounding for current venue and nearby-place information.`
+        : `Current date and time: ${today}. Use Google Search for facts that can change, such as latest news, release information, reviews, event details, schedules, availability, and prices. Prefer recent sources, distinguish confirmed facts from reports, and state dates when relevant. If search results do not verify a claim, say so instead of guessing.`;
+    const systemInstruction = [preset.systemInstruction, cityContext, extraContext, liveDataInstruction]
       .filter(Boolean)
       .join('\n');
 
@@ -86,7 +98,7 @@ aiRoutes.post('/chat', optionalFirebaseAuth, async (req: FirebaseAuthRequest, re
       config.thinkingConfig = { thinkingLevel };
     }
 
-    // Never combine googleMaps and googleSearch in the same request
+    // Keep Maps and Search separate; every non-Maps chat gets live web grounding.
     if (modeDef.tool === 'googleSearch') {
       config.tools = [{ googleSearch: {} }];
     } else if (modeDef.tool === 'googleMaps') {
@@ -105,18 +117,39 @@ aiRoutes.post('/chat', optionalFirebaseAuth, async (req: FirebaseAuthRequest, re
           },
         };
       }
+    } else {
+      config.tools = [{ googleSearch: {} }];
     }
 
-    const chat = ai.chats.create({
-      model: modeDef.model,
-      history: formattedHistory,
-      config,
-    });
+    let responseModel = modeDef.model;
+    const response = await (async () => {
+      const chat = ai.chats.create({
+        model: modeDef.model,
+        history: formattedHistory,
+        config,
+      });
 
-    const response = await chat.sendMessage({ message: cleanMessage });
+      try {
+        return await chat.sendMessage({ message: cleanMessage });
+      } catch (err) {
+        if (modeDef.tool || modeDef.model !== 'gemini-4-hydrogen' || !isTransientGeminiAvailabilityError(err)) {
+          throw err;
+        }
+
+        responseModel = resolveAiMode('fast').model;
+        const fallbackConfig = { ...config };
+        delete fallbackConfig.thinkingConfig;
+        const fallbackChat = ai.chats.create({
+          model: responseModel,
+          history: formattedHistory,
+          config: fallbackConfig,
+        });
+        return fallbackChat.sendMessage({ message: cleanMessage });
+      }
+    })();
     const text = response.text ?? '';
     const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks;
-    const webSources = modeDef.tool === 'googleSearch' ? extractWebSources(chunks) : [];
+    const webSources = modeDef.tool !== 'googleMaps' ? extractWebSources(chunks) : [];
     const mapsSources = modeDef.tool === 'googleMaps' ? extractMapsSources(chunks) : [];
 
     let savedSessionId: number | null = typeof sessionId === 'number' ? sessionId : null;
@@ -130,7 +163,7 @@ aiRoutes.post('/chat', optionalFirebaseAuth, async (req: FirebaseAuthRequest, re
           sessionId: savedSessionId ?? undefined,
           title: cleanMessage,
           mode: modeDef.id,
-          model: modeDef.model,
+          model: responseModel,
           userMessage: cleanMessage,
           assistantMessage: text,
           sourcesJson: JSON.stringify({ webSources, mapsSources }),
@@ -142,7 +175,7 @@ aiRoutes.post('/chat', optionalFirebaseAuth, async (req: FirebaseAuthRequest, re
 
     res.json({
       text,
-      model: modeDef.model,
+      model: responseModel,
       mode: modeDef.id,
       webSources,
       mapsSources,

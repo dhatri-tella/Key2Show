@@ -6,7 +6,7 @@ export interface AiModeDefinition {
   id: AiChatModeId;
   label: string;
   shortLabel: string;
-  model: 'gemini-3.1-flash-lite' | 'gemini-4-hydrogen';
+  model: 'gemini-3.5-flash-lite' | 'gemini-4-hydrogen';
   thinkingLevel?: 'HIGH' | 'XHIGH';
   tool?: 'googleSearch' | 'googleMaps';
   description: string;
@@ -29,12 +29,22 @@ export interface MapsGroundingSource {
   reviewSnippets: string[];
 }
 
+export function isTransientGeminiAvailabilityError(error: unknown): boolean {
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : JSON.stringify(error);
+  return /\b503\b|\bUNAVAILABLE\b|high demand|temporarily unavailable|overloaded/i.test(message);
+}
+
 export const AI_CHAT_MODES: Record<AiChatModeId, AiModeDefinition> = {
   fast: {
     id: 'fast',
-    label: 'Quick Q&A · 3.1 Flash Lite',
+    label: 'Quick Q&A · 3.5 Flash Lite',
     shortLabel: 'Fast Q&A',
-    model: 'gemini-3.1-flash-lite',
+    model: 'gemini-3.5-flash-lite',
     description: 'Low-latency answers for timings, snacks, offers, and ticket policies.',
   },
   general: {
@@ -109,7 +119,7 @@ export function resolveAiMode(mode?: string): AiModeDefinition {
   if (mode && mode in AI_CHAT_MODES) {
     return AI_CHAT_MODES[mode as AiChatModeId];
   }
-  return AI_CHAT_MODES.general;
+  return AI_CHAT_MODES.search;
 }
 
 export function resolveRolePreset(preset?: string): AiRolePreset {

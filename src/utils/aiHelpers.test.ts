@@ -3,24 +3,32 @@ import assert from 'node:assert/strict';
 import {
   extractMapsSources,
   extractWebSources,
+  isTransientGeminiAvailabilityError,
   isMapsQuotaErrorPayload,
   resolveAiMode,
   resolveRolePreset,
 } from './aiHelpers';
 
-test('resolveAiMode selects free-tier eligible models cleanly and falls back to general', () => {
-  assert.equal(resolveAiMode('fast').model, 'gemini-3.1-flash-lite');
+test('resolveAiMode selects supported models and defaults unknown modes to live search', () => {
+  assert.equal(resolveAiMode('fast').model, 'gemini-3.5-flash-lite');
   assert.equal(resolveAiMode('general').model, 'gemini-4-hydrogen');
   assert.equal(resolveAiMode('planner').thinkingLevel, 'HIGH');
   assert.equal(resolveAiMode('reasoner').thinkingLevel, 'XHIGH');
   assert.equal(resolveAiMode('search').tool, 'googleSearch');
   assert.equal(resolveAiMode('maps').tool, 'googleMaps');
-  assert.equal(resolveAiMode('unknown-mode').id, 'general');
+  assert.equal(resolveAiMode('unknown-mode').id, 'search');
+  assert.equal(resolveAiMode(undefined).tool, 'googleSearch');
 });
 
 test('resolveRolePreset returns valid preset and defaults to concierge', () => {
   assert.equal(resolveRolePreset('critic').id, 'critic');
   assert.equal(resolveRolePreset('missing').id, 'concierge');
+});
+
+test('isTransientGeminiAvailabilityError recognizes temporary provider outages only', () => {
+  assert.equal(isTransientGeminiAvailabilityError(new Error('503 UNAVAILABLE: high demand')), true);
+  assert.equal(isTransientGeminiAvailabilityError('temporarily unavailable'), true);
+  assert.equal(isTransientGeminiAvailabilityError(new Error('API_KEY_INVALID')), false);
 });
 
 test('extractWebSources deduplicates URIs and preserves titles', () => {

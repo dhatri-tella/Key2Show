@@ -109,9 +109,70 @@ const FALLBACK_EVENTS: CatalogEvent[] = LIVE_EVENTS.map((ev) => ({
   ],
 }));
 
+const PAYMENT_DRAFT_STORAGE_KEY = 'key2show.payment-draft';
+const PAYMENT_SESSION_STORAGE_KEY = 'key2show.payment-session';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isCheckoutDraft(value: unknown): value is CheckoutDraft {
+  return (
+    isRecord(value) &&
+    (value.kind === 'MOVIE' || value.kind === 'EVENT') &&
+    Array.isArray(value.selectedSeats) &&
+    Array.isArray(value.foodCart) &&
+    Array.isArray(value.companions)
+  );
+}
+
+function isPaymentSession(value: unknown): value is PaymentSession {
+  return (
+    isRecord(value) &&
+    typeof value.sessionId === 'string' &&
+    typeof value.amount === 'number' &&
+    typeof value.currency === 'string' &&
+    typeof value.expiresAt === 'number' &&
+    isRecord(value.summary) &&
+    typeof value.razorpayOrderId === 'string' &&
+    typeof value.razorpayKeyId === 'string'
+  );
+}
+
+function clearPaymentRecovery() {
+  window.sessionStorage.removeItem(PAYMENT_DRAFT_STORAGE_KEY);
+  window.sessionStorage.removeItem(PAYMENT_SESSION_STORAGE_KEY);
+}
+
+function readPaymentRecovery(): { draft: CheckoutDraft; session: PaymentSession } | null {
+  if (parseRoute(window.location.pathname).page !== 'payment') return null;
+
+  const draftJson = window.sessionStorage.getItem(PAYMENT_DRAFT_STORAGE_KEY);
+  const sessionJson = window.sessionStorage.getItem(PAYMENT_SESSION_STORAGE_KEY);
+  if (!draftJson || !sessionJson) {
+    clearPaymentRecovery();
+    return null;
+  }
+
+  try {
+    const draft: unknown = JSON.parse(draftJson);
+    const session: unknown = JSON.parse(sessionJson);
+    if (isCheckoutDraft(draft) && isPaymentSession(session)) {
+      return { draft, session };
+    }
+  } catch {
+    clearPaymentRecovery();
+    return null;
+  }
+
+  clearPaymentRecovery();
+  return null;
+}
+
 export default function App() {
   const pathname = usePathname();
   const route = useMemo(() => parseRoute(pathname), [pathname]);
+  const [paymentRecovery] = useState(readPaymentRecovery);
 
   // Storefront state
   const [selectedCity, setSelectedCity] = useState<CityName>('Hyderabad');
@@ -136,8 +197,12 @@ export default function App() {
 
   // Booking Flow Drafts
   const [activeShowId, setActiveShowId] = useState<string>('');
-  const [checkoutDraft, setCheckoutDraft] = useState<CheckoutDraft | null>(null);
-  const [paymentSession, setPaymentSession] = useState<PaymentSession | null>(null);
+  const [checkoutDraft, setCheckoutDraft] = useState<CheckoutDraft | null>(
+    () => paymentRecovery?.draft ?? null
+  );
+  const [paymentSession, setPaymentSession] = useState<PaymentSession | null>(
+    () => paymentRecovery?.session ?? null
+  );
   const [failureReason, setFailureReason] = useState<string>('');
   const [standaloneFoodCart, setStandaloneFoodCart] = useState<
     { foodItemId: string; name: string; price: number; quantity: number }[]
@@ -229,6 +294,9 @@ export default function App() {
     setUserToken(null);
     setCurrentUser(null);
     setFirebaseIdToken(null);
+    clearPaymentRecovery();
+    setCheckoutDraft(null);
+    setPaymentSession(null);
     setPrimaryBookings([]);
     setSharedWithMe([]);
     setNotifications([]);
@@ -668,6 +736,8 @@ export default function App() {
             onEditFood={() => navigate('/booking/food')}
             onEditCompanions={() => navigate('/booking/companions')}
             onProceedToPayment={(updatedDraft, session) => {
+              window.sessionStorage.setItem(PAYMENT_DRAFT_STORAGE_KEY, JSON.stringify(updatedDraft));
+              window.sessionStorage.setItem(PAYMENT_SESSION_STORAGE_KEY, JSON.stringify(session));
               setCheckoutDraft(updatedDraft);
               setPaymentSession(session);
               navigate('/payment');
@@ -713,8 +783,10 @@ export default function App() {
             draft={checkoutDraft}
             paymentSession={paymentSession}
             currentUser={currentUser}
+            onRequireLogin={() => setAuthModalOpen(true)}
             onPaymentSuccess={async (bookingId) => {
               setLastConfirmedBookingId(bookingId);
+              clearPaymentRecovery();
               setCheckoutDraft(null);
               setPaymentSession(null);
               setStandaloneFoodCart([]);

@@ -55,6 +55,7 @@ interface PaymentPageProps {
   draft: CheckoutDraft;
   paymentSession: PaymentSession | null;
   currentUser: SafeUser | null;
+  onRequireLogin: () => void;
   onPaymentSuccess: (bookingId: string, bookingCode: string) => void;
   onPaymentFailure: (reason: string) => void;
   onBack: () => void;
@@ -64,6 +65,7 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
   draft,
   paymentSession,
   currentUser,
+  onRequireLogin,
   onPaymentSuccess,
   onPaymentFailure,
   onBack,
@@ -156,6 +158,10 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
   };
 
   const handlePay = async () => {
+    if (!currentUser) {
+      onRequireLogin();
+      return;
+    }
     if (!session) return;
     if (remainingSec <= 0) {
       setErrorMessage('Payment session expired. Please return to checkout and refresh your reservation.');
@@ -340,7 +346,11 @@ export const PaymentPage: React.FC<PaymentPageProps> = ({
             className="w-full py-4 rounded-xl bg-[#E50914] hover:bg-[#FF1822] text-white font-bold text-sm uppercase tracking-wider shadow-lg shadow-[#E50914]/30 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center justify-center gap-2 min-h-[48px]"
           >
             <ShieldCheck className="w-4 h-4" />
-            {processing ? 'Opening secure payment...' : `Pay ₹${session.amount} with Razorpay`}
+            {processing
+              ? 'Opening secure payment...'
+              : currentUser
+                ? `Pay ₹${session.amount} with Razorpay`
+                : 'Sign in to continue'}
           </button>
         </section>
       </div>
