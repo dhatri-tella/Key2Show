@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { Navbar, type NavSection } from './components/Navbar';
+import { TopBar } from './components/TopBar';
 import { Hero } from './components/Hero';
 import { SearchBar } from './components/SearchBar';
 import { CategoryNav } from './components/CategoryNav';
@@ -476,6 +477,14 @@ export default function App() {
   return (
     <div className="k2s-app-shell min-h-screen flex flex-col text-white overflow-x-hidden">
       <OfflineIndicator />
+      {route.page === 'home' && (
+        <TopBar
+          selectedCity={selectedCity}
+          onSelectCity={setSelectedCity}
+          onOpenInfo={(topic) => setInfoTopic(topic)}
+          onOpenOffersPage={() => navigate('/offers')}
+        />
+      )}
 
       {mapsQuotaExceeded && (
         <div
@@ -522,6 +531,8 @@ export default function App() {
             <SearchBar
               query={searchQuery}
               onQueryChange={setSearchQuery}
+              selectedCity={selectedCity}
+              onSelectCity={setSelectedCity}
               onSubmitSearch={() => {
                 if (searchQuery.trim()) {
                   navigate(`/search?q=${encodeURIComponent(searchQuery.trim())}`);

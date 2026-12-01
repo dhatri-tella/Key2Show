@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, X, Film, Landmark, Star, TrendingUp } from 'lucide-react';
+import { Search, X, Film, Landmark, Star, TrendingUp, MapPin } from 'lucide-react';
 import type { CatalogEvent, CatalogMovie, CatalogTheatre } from '../types/platform';
+import { CITIES, type CityName } from '../data/events';
 
 interface SearchBarProps {
   query: string;
@@ -12,6 +13,8 @@ interface SearchBarProps {
   onPickMovie?: (movieId: string) => void;
   onPickTheatre?: (theatreId: string) => void;
   onPickEvent?: (eventId: string) => void;
+  selectedCity: CityName;
+  onSelectCity: (city: CityName) => void;
 }
 
 const POPULAR_TERMS = ['Pushpa: The Rule', 'Prasads IMAX', 'Kalki 2898-AD', 'Arijit Singh'];
@@ -26,6 +29,8 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   onPickMovie,
   onPickTheatre,
   onPickEvent,
+  selectedCity,
+  onSelectCity,
 }) => {
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>(['Pushpa', 'AMB Cinemas']);
@@ -97,7 +102,32 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           )}
         </div>
 
-        <div className="flex items-center justify-stretch px-0 md:justify-end md:pr-0.5">
+        <div className="flex items-center justify-stretch gap-2 px-0 md:justify-end md:pr-0.5">
+          <label className="relative min-w-[148px] md:min-w-[160px]">
+            <span className="sr-only">Search location</span>
+            <MapPin className="pointer-events-none absolute left-3 top-1/2 w-4 h-4 -translate-y-1/2 text-[#E50914]" />
+            <select
+              value={selectedCity}
+              onChange={(e) => onSelectCity(e.target.value as CityName)}
+              className="w-full appearance-none rounded-xl md:rounded-full border border-neutral-200 bg-white pl-9 pr-8 py-2.5 text-[13.5px] font-semibold text-[#171717] outline-none focus:border-[#E50914]"
+            >
+              {CITIES.map((city) => (
+                <option key={city} value={city}>
+                  {city}
+                </option>
+              ))}
+            </select>
+            <svg
+              viewBox="0 0 24 24"
+              className="pointer-events-none absolute right-3 top-1/2 w-4 h-4 -translate-y-1/2 text-[#E50914]"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </label>
           <button
             type="submit"
             className="w-full md:w-auto bg-gradient-to-r from-[#D90913] to-[#FF1F28] hover:brightness-110 active:scale-[0.98] text-white font-semibold text-[14.5px] px-7 md:px-9 py-2.5 rounded-xl md:rounded-full shadow-[0_4px_14px_rgba(229,9,20,0.4)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
