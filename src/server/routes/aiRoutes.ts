@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getGeminiClient, mapThinkingLevel } from '../gemini.ts';
 import { optionalFirebaseAuth, type FirebaseAuthRequest } from '../../middleware/auth.ts';
 import { appendChatTurn } from '../../db/users.ts';
+import { db } from '../db.ts';
 import {
   extractMapsSources,
   extractWebSources,
@@ -11,6 +12,58 @@ import {
 } from '../../utils/aiHelpers.ts';
 
 export const aiRoutes = Router();
+
+function getCatalogSnapshot(city: string): string {
+  const movies = db
+    .prepare(`
+      SELECT title, genre_json, language, release_year, rating, base_price, source_mode, last_synced_at
+      FROM movies
+      WHERE published = 1
+      ORDER BY featured DESC, updated_at DESC
+      LIMIT 12
+    `)
+    .all() as Record<string, unknown>[];
+  const theatres = db
+    .prepare(`
+      SELECT name, location, city, rating, formats_json
+      FROM theatres
+      WHERE city = ?
+      ORDER BY featured DESC, rating DESC
+      LIMIT 8
+    `)
+    .all(city) as Record<string, unknown>[];
+  const events = db
+    .prepare(`
+      SELECT title, category, venue, city, event_date, event_time, price
+      FROM events
+      WHERE published = 1 AND city = ?
+      ORDER BY rowid DESC
+      LIMIT 8
+    `)
+    .all(city) as Record<string, unknown>[];
+  const shows = db
+    .prepare(`
+      SELECT m.title AS movie, t.name AS theatre, t.city, s.show_date, s.show_time, s.format,
+        s.base_price,
+        (SELECT COUNT(*) FROM show_seats ss
+          WHERE ss.show_id = s.id AND ss.status = 'AVAILABLE') AS available_seats
+      FROM shows s
+      JOIN movies m ON m.id = s.movie_id
+      JOIN theatres t ON t.id = s.theatre_id
+      WHERE s.status = 'ACTIVE' AND m.published = 1 AND s.show_date >= date('now') AND t.city = ?
+      ORDER BY s.show_date, s.show_time
+      LIMIT 12
+    `)
+    .all(city) as Record<string, unknown>[];
+
+  return JSON.stringify({
+    snapshotCreatedAt: new Date().toISOString(),
+    movies,
+    theatres,
+    events,
+    upcomingShows: shows,
+  });
+}
 
 function formatGeminiError(err: unknown): { status: number; message: string } {
   const raw = err instanceof Error ? err.message : String(err);
@@ -78,14 +131,17 @@ aiRoutes.post('/chat', optionalFirebaseAuth, async (req: FirebaseAuthRequest, re
           }))
       : [];
 
-    const cityContext = city ? `Active user city on Key2Show: ${String(city)}.` : '';
+    const activeCity = String(city ?? 'Hyderabad').slice(0, 80);
+    const cityContext = `Active user city on Key2Show: ${activeCity}.`;
     const extraContext = contextSummary ? `Platform context: ${String(contextSummary)}` : '';
     const today = new Date().toISOString();
+    const catalogSnapshot = getCatalogSnapshot(activeCity);
     const liveDataInstruction =
       modeDef.tool === 'googleMaps'
         ? `Current date and time: ${today}. Use Google Maps grounding for current venue and nearby-place information.`
-        : `Current date and time: ${today}. Use Google Search for facts that can change, such as latest news, release information, reviews, event details, schedules, availability, and prices. Prefer recent sources, distinguish confirmed facts from reports, and state dates when relevant. If search results do not verify a claim, say so instead of guessing.`;
-    const systemInstruction = [preset.systemInstruction, cityContext, extraContext, liveDataInstruction]
+        : `Current date and time: ${today}. Use Google Search for current or changing facts such as latest news, release information, reviews, event details, schedules, availability, and prices. Prefer recent sources, distinguish confirmed facts from reports, and include source links via grounding. Use the Key2Show catalog snapshot for the app's own current listings and inventory; do not invent showtimes or seat availability. Clearly state when the app has no matching listing.`;
+    const appDataContext = `Key2Show live catalog snapshot for ${activeCity} (JSON; generated at ${today}): ${catalogSnapshot}`;
+    const systemInstruction = [preset.systemInstruction, cityContext, extraContext, appDataContext, liveDataInstruction]
       .filter(Boolean)
       .join('\n');
 
@@ -147,7 +203,10 @@ aiRoutes.post('/chat', optionalFirebaseAuth, async (req: FirebaseAuthRequest, re
         return fallbackChat.sendMessage({ message: cleanMessage });
       }
     })();
-    const text = response.text ?? '';
+    const text = response.text?.trim();
+    if (!text) {
+      throw new Error('The AI service returned an empty answer. Please retry your question.');
+    }
     const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks;
     const webSources = modeDef.tool !== 'googleMaps' ? extractWebSources(chunks) : [];
     const mapsSources = modeDef.tool === 'googleMaps' ? extractMapsSources(chunks) : [];

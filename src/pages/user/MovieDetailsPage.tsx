@@ -36,7 +36,11 @@ function getYouTubeVideoId(value: string): string | null {
       return /^[a-zA-Z0-9_-]{6,}$/.test(id) ? id : null;
     }
     if (host === 'youtube.com' || host.endsWith('.youtube.com')) {
-      if (url.pathname.startsWith('/embed/')) {
+      if (
+        url.pathname.startsWith('/embed/') ||
+        url.pathname.startsWith('/shorts/') ||
+        url.pathname.startsWith('/live/')
+      ) {
         const id = url.pathname.split('/')[2];
         return /^[a-zA-Z0-9_-]{6,}$/.test(id) ? id : null;
       }
@@ -91,6 +95,7 @@ export const MovieDetailsPage: React.FC<MovieDetailsPageProps> = ({
   const [timeSlot, setTimeSlot] = useState<'All' | 'Morning' | 'Afternoon' | 'Evening' | 'Night'>('All');
   const [formatFilter, setFormatFilter] = useState<string>('All');
   const [trailerOpen, setTrailerOpen] = useState(false);
+  const [trailerEmbedFailed, setTrailerEmbedFailed] = useState(false);
   const trailerVideoId = getYouTubeVideoId(
     movie.youtubeVideoId || movie.trailerUrl || ''
   );
@@ -253,7 +258,10 @@ export const MovieDetailsPage: React.FC<MovieDetailsPageProps> = ({
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={() => setTrailerOpen(true)}
+                onClick={() => {
+                  setTrailerEmbedFailed(false);
+                  setTrailerOpen(true);
+                }}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-[#D90913] to-[#FF1F28] text-white text-xs font-bold shadow-[0_4px_16px_rgba(229,9,20,0.4)] hover:brightness-110 cursor-pointer min-h-[44px]"
               >
                 <Play className="w-4 h-4 fill-white" />
@@ -609,29 +617,39 @@ export const MovieDetailsPage: React.FC<MovieDetailsPageProps> = ({
               </button>
             </div>
             <div className="aspect-video bg-black flex items-center justify-center relative">
-              {trailerVideoId ? (
+              {trailerVideoId && !trailerEmbedFailed ? (
                 <iframe
                   title={`${movie.title} Trailer`}
-                  src={`https://www.youtube-nocookie.com/embed/${trailerVideoId}?rel=0&modestbranding=1`}
+                  src={`https://www.youtube.com/embed/${trailerVideoId}?rel=0&playsinline=1`}
                   className="w-full h-full"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  onError={() => setTrailerEmbedFailed(true)}
                   allowFullScreen
                 />
               ) : (
                 <div className="px-6 text-center space-y-4">
-                  <p className="text-sm font-bold text-white">Trailer unavailable</p>
+                  <p className="text-sm font-bold text-white">
+                    {trailerEmbedFailed ? 'Trailer could not be played here.' : 'Trailer unavailable'}
+                  </p>
                   <button
                     type="button"
-                    onClick={() => window.open(`https://www.youtube.com/results?search_query=${encodeURIComponent(`${movie.title} official trailer`)}`, '_blank', 'noopener,noreferrer')}
+                    onClick={() => window.open(
+                      trailerVideoId
+                        ? `https://www.youtube.com/watch?v=${trailerVideoId}`
+                        : `https://www.youtube.com/results?search_query=${encodeURIComponent(`${movie.title} official trailer`)}`,
+                      '_blank',
+                      'noopener,noreferrer'
+                    )}
                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-white/15 bg-white/10 text-xs font-bold text-white hover:border-[#FF252E] cursor-pointer min-h-[44px]"
                   >
                     <ExternalLink className="w-4 h-4" />
-                    Search on YouTube
+                    {trailerVideoId ? 'Play directly on YouTube' : 'Find official trailer on YouTube'}
                   </button>
                 </div>
               )}
             </div>
-            {trailerVideoId && (
+            {trailerVideoId && !trailerEmbedFailed && (
               <div className="px-4 py-3 border-t border-white/10 flex justify-end">
                 <button
                   type="button"
@@ -642,6 +660,11 @@ export const MovieDetailsPage: React.FC<MovieDetailsPageProps> = ({
                   Watch on YouTube
                 </button>
               </div>
+            )}
+            {trailerVideoId && !trailerEmbedFailed && (
+              <p className="px-4 pb-3 text-center text-[11px] text-white/45">
+                If playback is blocked, use “Watch on YouTube” to open the video directly.
+              </p>
             )}
           </div>
         </div>
