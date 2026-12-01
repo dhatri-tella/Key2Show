@@ -46,7 +46,7 @@ export const Hero: React.FC<HeroProps> = ({ onBookNow }) => {
       {!imgError && (
         <div className="hidden md:block absolute right-0 top-0 bottom-0 w-[66%] lg:w-[63%] pointer-events-none">
           <img
-            src="/assets/images/hero-cast.jpg"
+            src="/assets/images/nana-project.jpeg"
             alt="Cinema stars, film reel, and live performers"
             referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
